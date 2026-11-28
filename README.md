@@ -1,8 +1,8 @@
 # Honeybee population genomics
 
-蜜蜂全基因组重测序数据分析流程：从原始下机数据到群体遗传学结论。
+蜜蜂(Apis mellifera)全基因组重测序数据分析流程：从原始下机数据到群体遗传学结论。
 
-本项目对应论文：Zhao et al. *A Genomic Method for Combating Wildlife Trafficking: SNP-Based Traceability of Four Endangered Species in China.* Animals 2026, 16, 1052.（一作，SCI 2 区）
+样本下载自NCBI，编号在/honeybee/SNP_Calling/snakemake/samples.tsv
 
 > 本仓库只包含**代码、配置、文档和小的汇总结果文件**。
 > 原始数据、参考基因组、VCF/BAM 等大体积文件（约 206 GB）不入库，
