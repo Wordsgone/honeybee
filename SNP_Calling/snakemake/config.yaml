@@ -1,0 +1,41 @@
+# Honeybee WGS -> SNP calling workflow configuration
+# 所有路径（除 env_path 外）均相对项目根目录 SNP_Calling/
+
+# 参考基因组与字典
+ref: reference/GCF_003254395.2_Amel_HAv3.1_genomic.fna
+dict: reference/GCF_003254395.2_Amel_HAv3.1_genomic.dict
+
+# 样本表（相对本工作流目录 SNP_Calling/snakemake/）
+samples: samples.tsv
+
+# GATK VariantFiltration 硬过滤规则表
+filters: config/variant_filter.txt
+
+# 各步骤输出目录（相对项目根目录）
+dirs:
+  raw: 00rawdata
+  qc: 01qc
+  align: 02alignment
+  gvcf: 03variant/00gvcf
+  genotype: 03variant/01genotype
+  filter: 03variant/02filter
+  log: logs/snakemake
+
+# 线程数
+threads:
+  fastp: 8
+  bwa: 6
+  samtools: 4
+  markdup: 4
+  haplotypecaller: 4
+  combine: 4
+  genotype: 4
+  filtration: 4
+
+# HaplotypeCaller 参数
+haplotypecaller:
+  erc: GVCF
+  native_pair_hmm_threads: 4
+
+# 本地工具路径前缀；换机器时只改这一行，或用 --use-conda 完全替代
+env_path: /home/July/miniconda3/envs/tools/bin:/home/July/packages/gatk-4.7.0.0

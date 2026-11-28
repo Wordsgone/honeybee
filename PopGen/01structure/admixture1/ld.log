@@ -1,0 +1,27 @@
+PLINK v2.0.0-a.6.9LM 64-bit Intel (29 Jan 2025)
+Options in effect:
+  --bad-ld
+  --bfile /home/July/honeybee/PopGen/01structure/admixture1/qc
+  --indep-pairwise 50 10 0.2
+  --out /home/July/honeybee/PopGen/01structure/admixture1/ld
+
+Hostname: July-MECHREVO-WUJIE-14
+Working directory: /home/July/honeybee/PopGen/scripts/01structure
+Start time: Thu Nov 26 22:13:08 2026
+
+Random number seed: 1795702388
+7533 MiB RAM detected, ~6748 available; reserving 3766 MiB for main workspace.
+Using up to 16 threads (change this with --threads).
+25 samples (0 females, 0 males, 25 ambiguous; 25 founders) loaded from
+/home/July/honeybee/PopGen/01structure/admixture1/qc.fam.
+Note: 16 nonstandard chromosome codes present.
+4022495 variants loaded from
+/home/July/honeybee/PopGen/01structure/admixture1/qc.bim.
+Note: No phenotype data present.
+Calculating allele frequencies... done.
+--indep-pairwise (8 compute threads): 3709298/4022495 variants removed.
+Variant lists written to
+/home/July/honeybee/PopGen/01structure/admixture1/ld.prune.in and
+/home/July/honeybee/PopGen/01structure/admixture1/ld.prune.out .
+
+End time: Thu Nov 26 22:13:08 2026

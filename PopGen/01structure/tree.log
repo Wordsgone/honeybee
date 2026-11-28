@@ -1,0 +1,63 @@
+IQ-TREE multicore version 2.4.0 for Linux x86 64-bit built Feb 12 2025
+Developed by Bui Quang Minh, Nguyen Lam Tung, Olga Chernomor, Heiko Schmidt,
+Dominik Schrempf, Michael Woodhams, Ly Trong Nhan, Thomas Wong
+
+Host:    July-MECHREVO-WUJIE-14 (AVX512, FMA3, 7 GB RAM)
+Command: iqtree2 -s /home/July/honeybee/PopGen/01structure/tree/all.min4.phy -m MFP -B 1000 --prefix /home/July/honeybee/PopGen/01structure/tree -nt AUTO
+Seed:    185061 (Using SPRNG - Scalable Parallel Random Number Generator)
+Time:    Tue Nov 24 20:34:48 2026
+Kernel:  AVX+FMA - auto-detect threads (16 CPU cores detected)
+
+Reading alignment file /home/July/honeybee/PopGen/01structure/tree/all.min4.phy ... Phylip format detected
+Alignment most likely contains protein sequences
+Alignment has 25 sequences with 5308333 columns, 2945270 distinct patterns
+4805073 parsimony-informative, 481667 singleton sites, 21593 constant sites
+       Gap/Ambiguity  Composition  p-value
+Analyzing sequences: done in 0.194454 secs using 1200% CPU
+   1  scu01    0.00%    failed      0.00%
+   2  scu02    0.00%    failed      0.00%
+   3  scu03    0.00%    failed      0.00%
+   4  scu04    0.00%    failed      0.00%
+   5  scu05    0.00%    failed      0.00%
+   6  cau01    0.00%    failed      0.00%
+   7  cau02    0.00%    failed      0.00%
+   8  cau03    0.00%    failed      0.00%
+   9  cau04    0.00%    failed      0.00%
+  10  cau05    0.00%    failed      0.00%
+  11  car01    0.00%    failed      0.00%
+  12  car02    0.00%    failed      0.00%
+  13  car03    0.00%    failed      0.00%
+  14  car04    0.00%    failed      0.00%
+  15  car05    0.00%    failed      0.00%
+  16  lig01    0.00%    failed      0.00%
+  17  lig02    0.00%    failed      0.00%
+  18  lig03    0.00%    failed      0.00%
+  19  lig04    0.00%    failed      0.00%
+  20  lig05    0.00%    failed      0.00%
+  21  lig06    0.00%    failed      0.00%
+  22  sin01    0.00%    failed      0.00%
+  23  sin02    0.00%    failed      0.00%
+  24  sin03    0.00%    failed      0.00%
+  25  sin04    0.00%    failed      0.00%
+****  TOTAL    0.00%  25 sequences failed composition chi2 test (p-value<5%; df=10)
+NOTE: minimal branch length is reduced to 0.000000018838 for long alignment
+
+
+Create initial parsimony tree by phylogenetic likelihood library (PLL)... 60.931 seconds
+Measuring multi-threading efficiency up to 16 CPU cores
+ERROR: STACK TRACE FOR DEBUGGING:
+ERROR: 1   ()
+ERROR: 2   PhyloTree::initializeAllPartialLh(int&, int&, PhyloNode*, PhyloNode*)
+ERROR: 3   PhyloTree::initializeAllPartialLh()
+ERROR: 4   PhyloTree::testNumThreads()
+ERROR: 5   PhyloTree::ensureNumberOfThreadsIsSet(Params*)
+ERROR: 6   computeFastMLTree(Params&, Alignment*, ModelCheckpoint&, ModelsBlock*, int&, int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+ERROR: 7   runModelFinder(Params&, IQTree&, ModelCheckpoint&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)
+ERROR: 8   startTreeReconstruction(Params&, IQTree*&, ModelCheckpoint&)
+ERROR: 9   runPhyloAnalysis(Params&, Checkpoint*, IQTree*&, Alignment*&)
+ERROR: 10   runPhyloAnalysis(Params&, Checkpoint*)
+ERROR: 11   main()
+ERROR: 12   ()
+ERROR: 13   __libc_start_main()
+ERROR: 14   ()
+ERROR: Not enough memory, allocation of 43354702112 bytes failed (bad_alloc)

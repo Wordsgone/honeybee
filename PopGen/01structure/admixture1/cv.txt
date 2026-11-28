@@ -1,0 +1,6 @@
+admixture_K2.log:CV error (K=2): 0.74264
+admixture_K3.log:CV error (K=3): 0.72296
+admixture_K4.log:CV error (K=4): 0.77288
+admixture_K5.log:CV error (K=5): 0.87796
+admixture_K6.log:CV error (K=6): 1.04578
+admixture_K7.log:CV error (K=7): 1.10254

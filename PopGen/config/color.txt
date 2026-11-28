@@ -1,0 +1,5 @@
+car	#E41A1C
+cau	#FF7F00
+lig	#4DAF4A
+scu	#377EB8
+sin	#984EA3

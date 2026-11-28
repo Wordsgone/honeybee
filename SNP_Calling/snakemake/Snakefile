@@ -1,0 +1,216 @@
+# =============================================================================
+# Honeybee SNP calling pipeline (Snakemake)
+# 00rawdata -> 01qc -> 02alignment -> 03variant
+#
+# 目录: SNP_Calling/snakemake/
+# 运行: cd SNP_Calling/snakemake
+#       snakemake -s Snakefile --cores 8 -n          # 干跑预览
+#       nohup snakemake -s Snakefile --cores 8 --rerun-incomplete \
+#             > ../logs/snakemake/run.log 2>&1 &
+#
+# 设计要点:
+#   - 样本由 samples.tsv 驱动，野生型为 SRR 号（与既有结果同名，可直接续跑）
+#   - 每个规则声明 threads / log / params，便于 --use-conda 与集群提交
+#   - 输出路径与原 shell 脚本完全一致，旧结果不会被重算
+# =============================================================================
+
+import csv
+import os
+import sys
+
+configfile: "config.yaml"
+
+# ---------- 路径 ----------
+WORKFLOW_DIR = workflow.basedir                       # SNP_Calling/snakemake
+PROJECT = os.path.abspath(os.path.join(WORKFLOW_DIR, ".."))  # SNP_Calling
+D = config["dirs"]
+
+REF = os.path.join(PROJECT, config["ref"])
+DICT = os.path.join(PROJECT, config["dict"])
+
+def p(*parts):
+    return os.path.join(PROJECT, *parts)
+
+# ---------- 样本表 ----------
+with open(os.path.join(WORKFLOW_DIR, config["samples"]), encoding="utf-8-sig", newline="") as fh:
+    rows = list(csv.DictReader(fh, delimiter="\t"))
+SAMPLES = [r["sample"].strip() for r in rows if r.get("sample")]
+SUB_OF = {r["sample"].strip(): r["sub"].strip() for r in rows}
+SUBS = sorted(set(SUB_OF.values()))
+
+if not SAMPLES:
+    sys.exit("samples.tsv 中没有样本")
+
+# ---------- 过滤规则 ----------
+with open(p(config["filters"])) as fh:
+    filter_pairs = []
+    for line in fh:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t", 1)
+        if len(parts) != 2:
+            sys.exit("过滤配置格式错误: " + line)
+        name, expr = parts[0].strip(), parts[1].strip()
+        if name and expr:
+            filter_pairs.append((name, expr))
+FILTER_ARGS = " ".join(
+    '--filter-expression "{expr}" --filter-name "{name}"'.format(expr=e, name=n)
+    for n, e in filter_pairs
+)
+
+# ---------- 环境 ----------
+shell.prefix("export PATH={envpath}:$PATH; ".format(envpath=config["env_path"]))
+
+wildcard_constraints:
+    sample="|".join(SAMPLES),
+    sub="|".join(SUBS),
+
+# ---------- 目标 ----------
+rule all:
+    input:
+        p(D["filter"], "all.snp.filtered.norm.vcf.gz"),
+        p(D["filter"], "all.snp.filtered.norm.vcf.gz.tbi"),
+
+# ---------- 1. fastp ----------
+rule fastp:
+    input:
+        r1=p(D["raw"], "{sub}", "{sample}_1.fastq.gz"),
+        r2=p(D["raw"], "{sub}", "{sample}_2.fastq.gz"),
+    output:
+        r1=p(D["qc"], "{sub}", "{sample}_1.clean.fastq.gz"),
+        r2=p(D["qc"], "{sub}", "{sample}_2.clean.fastq.gz"),
+    threads: config["threads"]["fastp"]
+    log: p(D["log"], "fastp", "{sub}_{sample}.log")
+    shell:
+        "fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} "
+        "-w {threads} -h /dev/null -j /dev/null 2> {log}"
+
+# ---------- 2. bwa mem + samtools sort ----------
+rule align:
+    input:
+        r1=p(D["qc"], "{sub}", "{sample}_1.clean.fastq.gz"),
+        r2=p(D["qc"], "{sub}", "{sample}_2.clean.fastq.gz"),
+        ref=REF,
+        idx=expand(REF + "{ext}", ext=[".amb", ".ann", ".bwt", ".pac", ".sa"]),
+    output:
+        bam=p(D["align"], "{sub}", "{sample}.sorted.bam"),
+        bai=p(D["align"], "{sub}", "{sample}.sorted.bam.bai"),
+    threads: config["threads"]["bwa"] + config["threads"]["samtools"]
+    params:
+        bwa_t=config["threads"]["bwa"],
+        sort_t=config["threads"]["samtools"],
+        rg=lambda wc: "@RG\\tID:{sub}_{sample}\\tSM:{sample}\\tPL:ILLUMINA".format(
+            sub=wc.sub, sample=wc.sample),
+    log: p(D["log"], "align", "{sub}_{sample}.log")
+    shell:
+        "bwa mem -t {params.bwa_t} -R '{params.rg}' {input.ref} {input.r1} {input.r2} 2> {log} | "
+        "samtools sort -@ {params.sort_t} -o {output.bam} - && "
+        "samtools index -@ {params.sort_t} {output.bam} {output.bai}"
+
+# ---------- 3. GATK MarkDuplicates ----------
+rule markdup:
+    input:
+        bam=p(D["align"], "{sub}", "{sample}.sorted.bam"),
+        bai=p(D["align"], "{sub}", "{sample}.sorted.bam.bai"),
+    output:
+        bam=p(D["align"], "{sub}", "{sample}.sorted.markdup.bam"),
+        bai=p(D["align"], "{sub}", "{sample}.sorted.markdup.bai"),
+        metrics=p(D["align"], "{sub}", "{sample}.sorted.markdup.metrics.txt"),
+    threads: config["threads"]["markdup"]
+    log: p(D["log"], "markdup", "{sub}_{sample}.log")
+    shell:
+        "gatk MarkDuplicates -I {input.bam} -O {output.bam} -M {output.metrics} "
+        "--CREATE_INDEX true 2> {log}"
+
+# ---------- 4. HaplotypeCaller -> gVCF ----------
+rule haplotypecaller:
+    input:
+        bam=p(D["align"], "{sub}", "{sample}.sorted.markdup.bam"),
+        bai=p(D["align"], "{sub}", "{sample}.sorted.markdup.bai"),
+        ref=REF,
+        dict=DICT,
+    output:
+        gvcf=p(D["gvcf"], "{sub}", "{sample}.g.vcf.gz"),
+    threads: config["threads"]["haplotypecaller"]
+    params:
+        erc=config["haplotypecaller"]["erc"],
+        hmm=config["haplotypecaller"]["native_pair_hmm_threads"],
+    log: p(D["log"], "haplotypecaller", "{sub}_{sample}.log")
+    shell:
+        "gatk HaplotypeCaller -R {input.ref} -I {input.bam} -O {output.gvcf} "
+        "-ERC {params.erc} --native-pair-hmm-threads {params.hmm} 2> {log}"
+
+# 全部 gVCF（sub 与 sample 用 zip 对齐，避免笛卡尔积）
+ALL_GVCF = expand(
+    p(D["gvcf"], "{sub}", "{sample}.g.vcf.gz"),
+    zip,
+    sub=[SUB_OF[s] for s in SAMPLES],
+    sample=SAMPLES,
+)
+
+# ---------- 5. CombineGVCFs ----------
+rule combine:
+    input:
+        gvcfs=ALL_GVCF,
+        ref=REF,
+    output:
+        gvcf=p(D["genotype"], "combined.g.vcf.gz"),
+    threads: config["threads"]["combine"]
+    params:
+        vargs=lambda wc, input: " ".join("-V " + g for g in input.gvcfs),
+    log: p(D["log"], "combine", "combined.log")
+    shell:
+        "gatk CombineGVCFs -R {input.ref} {params.vargs} -O {output.gvcf} 2> {log}"
+
+# ---------- 6. GenotypeGVCFs ----------
+rule genotype:
+    input:
+        gvcf=p(D["genotype"], "combined.g.vcf.gz"),
+        ref=REF,
+    output:
+        vcf=p(D["genotype"], "all.raw.vcf.gz"),
+    threads: config["threads"]["genotype"]
+    log: p(D["log"], "genotype", "genotype.log")
+    shell:
+        "gatk GenotypeGVCFs -R {input.ref} -V {input.gvcf} -O {output.vcf} 2> {log}"
+
+# ---------- 7. VariantFiltration ----------
+rule filtration:
+    input:
+        vcf=p(D["genotype"], "all.raw.vcf.gz"),
+    output:
+        vcf=p(D["filter"], "all.snp.filter.vcf.gz"),
+    threads: config["threads"]["filtration"]
+    params:
+        filters=FILTER_ARGS,
+    log: p(D["log"], "filtration", "filter.log")
+    shell:
+        "gatk VariantFiltration -V {input.vcf} {params.filters} -O {output.vcf} 2> {log}"
+
+# ---------- 8. SelectVariants (PASS) ----------
+rule select:
+    input:
+        vcf=p(D["filter"], "all.snp.filter.vcf.gz"),
+    output:
+        vcf=p(D["filter"], "all.snp.filtered.vcf.gz"),
+    threads: config["threads"]["filtration"]
+    log: p(D["log"], "select", "select.log")
+    shell:
+        "gatk SelectVariants -V {input.vcf} --exclude-filtered -O {output.vcf} 2> {log}"
+
+# ---------- 9. bcftools norm + SNP only + index ----------
+rule norm:
+    input:
+        vcf=p(D["filter"], "all.snp.filtered.vcf.gz"),
+        ref=REF,
+    output:
+        vcf=p(D["filter"], "all.snp.filtered.norm.vcf.gz"),
+        tbi=p(D["filter"], "all.snp.filtered.norm.vcf.gz.tbi"),
+    threads: config["threads"]["filtration"]
+    log: p(D["log"], "norm", "norm.log")
+    shell:
+        "set -euo pipefail; "
+        "bcftools norm -f {input.ref} -m -any -O u {input.vcf} 2> {log} | "
+        "bcftools view -v snps -O z > {output.vcf} && "
+        "bcftools index -t {output.vcf}"

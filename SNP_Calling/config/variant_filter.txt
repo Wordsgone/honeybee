@@ -1,0 +1,12 @@
+# GATK VariantFiltration 硬过滤阈值 (config)
+# 格式: 每行一个过滤规则，供 tofilter.sh 读取生成 filter.sh
+# name <TAB> expression
+QUAL_low	QUAL < 30.0
+QD_low	QD < 2.0
+SOR_high	SOR > 3.0
+FS_high	FS > 60.0
+MQ_low	MQ < 40.0
+MQRankSum_low	MQRankSum < -12.5
+ReadPosRankSum_low	ReadPosRankSum < -8.0
+DP_low	DP < 20
+DP_high	DP > 850

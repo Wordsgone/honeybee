@@ -1,0 +1,74 @@
+# ============================================================
+# honeybee 项目 .gitignore
+# 原则：只提交代码/配置/文档和小结果；一切大体积数据不入库
+# ============================================================
+
+# ---------- 原始数据与测序中间数据（约 200 GB） ----------
+SNP_Calling/00rawdata/
+SNP_Calling/01qc/
+SNP_Calling/02alignment/
+SNP_Calling/reference/*.fna
+SNP_Calling/reference/*.fna.*
+SNP_Calling/reference/*.gff
+SNP_Calling/reference/*.gff.gz
+SNP_Calling/00rawdata/
+
+# ---------- 变异检测数据（约 38 GB） ----------
+SNP_Calling/03variant/00gvcf/
+SNP_Calling/03variant/01genotype/
+SNP_Calling/03variant/02filter/
+
+# ---------- 超大统计表（约 450 MB） ----------
+SNP_Calling/config/variant_metrics.tsv
+SNP_Calling/config/variant_metrics_summary.tsv
+
+# ---------- PopGen 大文件（约 2.8 GB） ----------
+PopGen/01structure/admixture*/nc.vcf.gz*
+PopGen/01structure/admixture*/qc.bed
+PopGen/01structure/admixture*/qc.bim
+PopGen/01structure/admixture*/qc.fam
+PopGen/01structure/admixture*/ld.prune.out
+PopGen/01structure/admixture*/ld.prune.in
+PopGen/01structure/admixture*/pruned.bed
+PopGen/01structure/admixture*/pruned.bim
+PopGen/01structure/admixture*/pruned.fam
+PopGen/01structure/admixture*/admixture_K*.P
+PopGen/01structure/admixture*/admixture_K*.Q
+PopGen/01structure/admixture*/admixture_K*.log
+PopGen/01structure/admixture*/freq_*.afreq
+PopGen/01structure/admixture*/keep_*.txt
+PopGen/01structure/admixture*/pca_pruned.*
+PopGen/01structure/tree/*.phy
+PopGen/01structure/tree/*.fasta
+PopGen/01structure/tree/*.vcf
+PopGen/01structure/pca/*.eigenvec
+PopGen/02diversity/*/*.windowed.pi
+PopGen/02diversity/*.windowed.pi
+PopGen/02diversity/*/*.Tajima.D
+PopGen/02diversity/*.Tajima.D
+PopGen/03selection/fst/*.gz
+PopGen/03selection/fst/*.tbi
+
+# ---------- 日志与运行痕迹 ----------
+**/logs/
+**/nohup.out
+**/*.nohup.log
+**/*.pid
+**/run.log
+**/.snakemake/
+**/__pycache__/
+**/*.pyc
+
+# ---------- 编辑器/系统临时文件 ----------
+**/*.swp
+**/*.swo
+**/*~
+.DS_Store
+
+# ---------- 保留的小结果（显式放行） ----------
+# 这些文件很小，作为分析完成的证据保留在仓库中
+!PopGen/01structure/admixture/cv.txt
+!PopGen/01structure/admixture1/cv.txt
+!PopGen/01structure/admixture/pca_pruned.eigenval
+!PopGen/01structure/admixture1/pca_pruned.eigenval
+!PopGen/01structure/pca/pca.eigenval

@@ -1,0 +1,25 @@
+PLINK v2.0.0-a.6.9LM 64-bit Intel (29 Jan 2025)
+Options in effect:
+  --bfile pruned
+  --freq
+  --keep keep_cau.txt
+  --out freq_cau
+
+Hostname: July-MECHREVO-WUJIE-14
+Working directory: /home/July/honeybee/PopGen/01structure/admixture1
+Start time: Thu Nov 26 22:39:56 2026
+
+Random number seed: 1795703996
+7533 MiB RAM detected, ~6759 available; reserving 3766 MiB for main workspace.
+Using up to 16 threads (change this with --threads).
+25 samples (0 females, 0 males, 25 ambiguous; 25 founders) loaded from
+pruned.fam.
+313197 variants loaded from pruned.bim.
+Note: No phenotype data present.
+--keep: 5 samples remaining.
+5 samples (0 females, 0 males, 5 ambiguous; 5 founders) remaining after main
+filters.
+Calculating allele frequencies... done.
+--freq: Allele frequencies (founders only) written to freq_cau.afreq .
+
+End time: Thu Nov 26 22:39:56 2026
