@@ -13,10 +13,9 @@
 | ADMIXTURE 祖先成分与 CV 曲线 | `figures/admixture1_Q.png`, `figures/admixture1_CV.png` |
 | 3D PCA | `figures/pca.3D_PC1PC2PC3_with_drop_lines.png` |
 | Fst + π 环形图 | `figures/fst_pi_circle.png` |
+| 系统发育树 | `figures/蜜蜂发育树.svg` |
 
 ![ADMIXTURE Q](figures/admixture1_Q.png)
-
-对应论文：Zhao J, Wang X, Teng Y, Garber PA, Pan H, Qi J. *A Genomic Method for Combating Wildlife Trafficking: SNP-Based Traceability of Four Endangered Species in China.* **Animals** 2026, 16, 1052. [DOI](https://doi.org/10.3390/ani16071052)（SCI 2 区，第一作者）
 
 ## 技能栈
 
