@@ -34,7 +34,10 @@ PopGen/01structure/admixture*/pruned.bim
 PopGen/01structure/admixture*/pruned.fam
 PopGen/01structure/admixture*/admixture_K*.P
 PopGen/01structure/admixture*/admixture_K*.Q
+PopGen/01structure/admixture*/admixture_K*.Q_se
+PopGen/01structure/admixture*/admixture_K*.Q_bias
 PopGen/01structure/admixture*/admixture_K*.log
+PopGen/01structure/admixture*/pruned.*.Q*
 PopGen/01structure/admixture*/freq_*.afreq
 PopGen/01structure/admixture*/keep_*.txt
 PopGen/01structure/admixture*/pca_pruned.*
@@ -51,6 +54,7 @@ PopGen/03selection/fst/*.tbi
 
 # ---------- 日志与运行痕迹 ----------
 **/logs/
+**/*.log
 **/nohup.out
 **/*.nohup.log
 **/*.pid
