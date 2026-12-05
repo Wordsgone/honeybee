@@ -1,0 +1,11 @@
+pair	n_sites	mean_fst
+car_cau	4575	0.08559
+car_lig	4584	0.18763
+car_scu	4570	0.41120
+car_sin	4570	0.39520
+cau_lig	4583	0.18904
+cau_scu	4569	0.36310
+cau_sin	4572	0.34769
+lig_scu	4576	0.47274
+lig_sin	4571	0.44603
+scu_sin	4564	0.42441

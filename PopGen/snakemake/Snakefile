@@ -1,0 +1,411 @@
+# =============================================================================
+# PopGen 群体遗传学工作流 (Snakemake)
+# 输入: SNP_Calling 的过滤 SNP VCF
+# 输出: 01structure(PCA/ADMIXTURE/系统树) + 02diversity(π/Tajima's D) + 03selection(Fst)
+#
+# 目录: PopGen/snakemake/
+# 运行: cd PopGen/snakemake
+#       snakemake -s Snakefile --cores 8 -n          # 干跑预览
+#       nohup snakemake -s Snakefile --cores 8 --rerun-incomplete \
+#             > ../logs/snakemake/run.log 2>&1 &
+#
+# 设计要点:
+#   - 两版 ADMIXTURE 并列：basic(初版 QC) 与 improved(改进 QC)，互不覆盖
+#   - 群体、K、Fst 配对全部由 config.yaml 驱动，wildcard 约束避免歧义
+#   - 输出路径与原 shell 脚本一致，已跑完的结果不会被重算
+# =============================================================================
+
+import csv
+import os
+import sys
+from itertools import combinations
+
+configfile: "config.yaml"
+
+# ---------- 路径 ----------
+WORKFLOW_DIR = workflow.basedir                       # PopGen/snakemake
+PROJECT = os.path.abspath(os.path.join(WORKFLOW_DIR, ".."))  # PopGen
+D = config["dirs"]
+
+def p(*parts):
+    return os.path.join(PROJECT, *parts)
+
+VCF = config["input_vcf"]
+POPLIST = config["pops"]
+KS = config["admixture"]["k"]
+ADM_EXE = config["admixture"]["exe"]
+SCRIPTS = os.path.join(WORKFLOW_DIR, "..", "scripts")
+VCF2PHYLIP = os.path.join(SCRIPTS, "01structure", "vcf2phylip.py")
+
+# ---------- 分组表：拆出每个群体的样本列表 ----------
+# 优先用 config/pop_sample/<pop>.txt；没有则从 popmap.tsv 生成
+POPSAMPLES = {}
+popmap_path = p(config["popmap"])
+if os.path.exists(popmap_path):
+    with open(popmap_path, encoding="utf-8-sig") as fh:
+        for row in csv.reader(fh, delimiter="\t"):
+            if not row or row[0].startswith("#") or len(row) < 2:
+                continue
+            POPSAMPLES.setdefault(row[1].strip(), []).append(row[0].strip())
+
+# Fst 两两配对
+PAIRS = list(combinations(POPLIST, 2))
+
+# wildcard 约束
+wildcard_constraints:
+    grp="|".join(POPLIST),
+    k="|".join(str(k) for k in KS),
+    method="basic|improved",
+
+# ---------- 目标 ----------
+rule all:
+    input:
+        # PCA
+        p(D["structure"], "pca", "pca.eigenvec"),
+        p(D["structure"], "pca", "pca.eigenval"),
+        # ADMIXTURE 两版
+        expand(p(D["structure"], "admixture", "admixture_K{k}.Q"), k=KS),
+        p(D["structure"], "admixture", "cv.txt"),
+        expand(p(D["structure"], "admixture1", "admixture_K{k}.Q"), k=KS),
+        p(D["structure"], "admixture1", "cv.txt"),
+        # 系统树
+        p(D["structure"], "tree", "tree.treefile"),
+        # 多样性：全体 + 各群体
+        p(D["diversity"], "all.windowed.pi"),
+        p(D["diversity"], "all.Tajima.D"),
+        expand(p(D["diversity"], "{grp}", "{grp}.windowed.pi"), grp=POPLIST),
+        expand(p(D["diversity"], "{grp}", "{grp}.Tajima.D"), grp=POPLIST),
+        # Fst：两两 + 汇总
+        expand(p(D["selection"], "fst_{a}_{b}.windowed.weir.fst"),
+               zip, a=[x for x, _ in PAIRS], b=[y for _, y in PAIRS]),
+        p(D["selection"], "fst_summary.tsv"),
+
+# =============================================================================
+# 01structure
+# =============================================================================
+
+# ---------- PCA ----------
+rule pca:
+    input:
+        vcf=VCF,
+    output:
+        vec=p(D["structure"], "pca", "pca.eigenvec"),
+        val=p(D["structure"], "pca", "pca.eigenval"),
+    threads: config["pca"]["threads"]
+    params:
+        out=p(D["structure"], "pca", "pca"),
+        n=config["pca"]["n_components"],
+    log: p(D["log"], "pca", "pca.log")
+    shell:
+        "plink2 --vcf {input.vcf} --double-id --allow-extra-chr "
+        "--pca {params.n} --bad-freqs --out {params.out} 2> {log}"
+
+# ---------- ADMIXTURE 预处理（每版独立） ----------
+# method: basic -> admixture/ ; improved -> admixture1/
+def adm_work(wc):
+    return p(D["structure"], "admixture" if wc.method == "basic" else "admixture1")
+
+def adm_hwe_arg(wc):
+    if wc.method == "basic":
+        return "--hwe " + str(config["admixture"]["basic"]["hwe"])
+    return ""
+
+def adm_mind(wc):
+    return config["admixture"]["basic"]["mind"] if wc.method == "basic" else config["admixture"]["improved"]["mind"]
+
+def adm_maf(wc):
+    return config["admixture"]["basic"]["maf"] if wc.method == "basic" else config["admixture"]["improved"]["maf"]
+
+rule adm_prepare:
+    input:
+        vcf=VCF,
+    output:
+        nc=p(D["structure"], "admixture", "nc.vcf.gz"),
+        nctbi=p(D["structure"], "admixture", "nc.vcf.gz.tbi"),
+        regions=p(D["structure"], "admixture", "nc_regions.tsv"),
+        qcbed=p(D["structure"], "admixture", "qc.bed"),
+        qcbim=p(D["structure"], "admixture", "qc.bim"),
+        qcfam=p(D["structure"], "admixture", "qc.fam"),
+        prunein=p(D["structure"], "admixture", "ld.prune.in"),
+        bed=p(D["structure"], "admixture", "pruned.bed"),
+        bim=p(D["structure"], "admixture", "pruned.bim"),
+        fam=p(D["structure"], "admixture", "pruned.fam"),
+    threads: config["admixture"]["threads"]
+    params:
+        work=p(D["structure"], "admixture"),
+        mind=config["admixture"]["basic"]["mind"],
+        maf=config["admixture"]["basic"]["maf"],
+        nc_script=os.path.join(WORKFLOW_DIR, "make_nc_regions.py"),
+        recode_script=os.path.join(WORKFLOW_DIR, "recode_bim.py"),
+    log: p(D["log"], "admixture", "prepare.log")
+    shell:
+        """
+        set -euo pipefail
+        python3 {params.nc_script} {input.vcf} {output.regions} >> {log} 2>&1
+        bcftools view -R {output.regions} -O z -o {output.nc} {input.vcf} >> {log} 2>&1
+        bcftools index -f -t {output.nc} >> {log} 2>&1
+        plink2 --vcf {output.nc} --double-id --allow-extra-chr \\
+            --set-all-var-ids @:# --rm-dup force-first \\
+            --geno 0.1 --mind {params.mind} --maf {params.maf} --hwe 1e-6 \\
+            --make-bed --out {params.work}/qc >> {log} 2>&1
+        plink2 --bfile {params.work}/qc --indep-pairwise 50 10 0.2 --bad-ld \\
+            --out {params.work}/ld >> {log} 2>&1
+        plink2 --bfile {params.work}/qc --extract {params.work}/ld.prune.in \\
+            --make-bed --out {params.work}/pruned >> {log} 2>&1
+        python3 {params.recode_script} {output.bim} >> {log} 2>&1
+        """
+
+# 上面规则的输出目录写死为 basic；improved 用独立规则（参数不同）
+rule adm_prepare_improved:
+    input:
+        vcf=VCF,
+    output:
+        nc=p(D["structure"], "admixture1", "nc.vcf.gz"),
+        nctbi=p(D["structure"], "admixture1", "nc.vcf.gz.tbi"),
+        regions=p(D["structure"], "admixture1", "nc_regions.tsv"),
+        qcbed=p(D["structure"], "admixture1", "qc.bed"),
+        qcbim=p(D["structure"], "admixture1", "qc.bim"),
+        qcfam=p(D["structure"], "admixture1", "qc.fam"),
+        prunein=p(D["structure"], "admixture1", "ld.prune.in"),
+        bed=p(D["structure"], "admixture1", "pruned.bed"),
+        bim=p(D["structure"], "admixture1", "pruned.bim"),
+        fam=p(D["structure"], "admixture1", "pruned.fam"),
+    threads: config["admixture"]["threads"]
+    params:
+        work=p(D["structure"], "admixture1"),
+        nc_script=os.path.join(WORKFLOW_DIR, "make_nc_regions.py"),
+        recode_script=os.path.join(WORKFLOW_DIR, "recode_bim.py"),
+    log: p(D["log"], "admixture1", "prepare.log")
+    shell:
+        """
+        set -euo pipefail
+        python3 {params.nc_script} {input.vcf} {output.regions} >> {log} 2>&1
+        bcftools view -R {output.regions} -O z -o {output.nc} {input.vcf} >> {log} 2>&1
+        bcftools index -f -t {output.nc} >> {log} 2>&1
+        plink2 --vcf {output.nc} --double-id --allow-extra-chr \\
+            --set-all-var-ids @:# --rm-dup force-first \\
+            --geno 0.1 --mind 0.2 --maf 0.02 \\
+            --make-bed --out {params.work}/qc >> {log} 2>&1
+        plink2 --bfile {params.work}/qc --indep-pairwise 50 10 0.2 --bad-ld \\
+            --out {params.work}/ld >> {log} 2>&1
+        plink2 --bfile {params.work}/qc --extract {params.work}/ld.prune.in \\
+            --make-bed --out {params.work}/pruned >> {log} 2>&1
+        python3 {params.recode_script} {output.bim} >> {log} 2>&1
+        """
+
+# ---------- ADMIXTURE 单个 K（basic） ----------
+rule adm_basic:
+    input:
+        bed=p(D["structure"], "admixture", "pruned.bed"),
+        bim=p(D["structure"], "admixture", "pruned.bim"),
+        fam=p(D["structure"], "admixture", "pruned.fam"),
+    output:
+        q=p(D["structure"], "admixture", "admixture_K{k}.Q"),
+        pp=p(D["structure"], "admixture", "admixture_K{k}.P"),
+        logfile=p(D["structure"], "admixture", "admixture_K{k}.log"),
+    threads: config["admixture"]["threads"]
+    params:
+        exe=ADM_EXE,
+        work=p(D["structure"], "admixture"),
+        boot=config["admixture"]["bootstrap"],
+        j=config["admixture"]["threads"],
+    log: p(D["log"], "admixture", "K{k}.log")
+    shell:
+        """
+        set -euo pipefail
+        cd {params.work}
+        {params.exe} pruned.bed {wildcards.k} --cv -j{params.j} -B{params.boot} > {output.logfile}
+        mv pruned.{wildcards.k}.Q {output.q}
+        mv pruned.{wildcards.k}.P {output.pp} 2>/dev/null || true
+        """
+
+# ---------- ADMIXTURE 单个 K（improved） ----------
+rule adm_improved:
+    input:
+        bed=p(D["structure"], "admixture1", "pruned.bed"),
+        bim=p(D["structure"], "admixture1", "pruned.bim"),
+        fam=p(D["structure"], "admixture1", "pruned.fam"),
+    output:
+        q=p(D["structure"], "admixture1", "admixture_K{k}.Q"),
+        pp=p(D["structure"], "admixture1", "admixture_K{k}.P"),
+        logfile=p(D["structure"], "admixture1", "admixture_K{k}.log"),
+    threads: config["admixture"]["threads"]
+    params:
+        exe=ADM_EXE,
+        work=p(D["structure"], "admixture1"),
+        boot=config["admixture"]["bootstrap"],
+        j=config["admixture"]["threads"],
+    log: p(D["log"], "admixture1", "K{k}.log")
+    shell:
+        """
+        set -euo pipefail
+        cd {params.work}
+        {params.exe} pruned.bed {wildcards.k} --cv -j{params.j} -B{params.boot} > {output.logfile}
+        mv pruned.{wildcards.k}.Q {output.q}
+        mv pruned.{wildcards.k}.P {output.pp} 2>/dev/null || true
+        """
+
+# ---------- CV 汇总 ----------
+rule adm_cv:
+    input:
+        logs=expand(p(D["structure"], "admixture", "admixture_K{k}.log"), k=KS),
+    output:
+        cv=p(D["structure"], "admixture", "cv.txt"),
+    params:
+        work=p(D["structure"], "admixture"),
+    shell:
+        "cd {params.work} && grep 'CV error' admixture_K*.log | sort -V > {output.cv}"
+
+rule adm1_cv:
+    input:
+        logs=expand(p(D["structure"], "admixture1", "admixture_K{k}.log"), k=KS),
+    output:
+        cv=p(D["structure"], "admixture1", "cv.txt"),
+    params:
+        work=p(D["structure"], "admixture1"),
+    shell:
+        "cd {params.work} && grep 'CV error' admixture_K*.log | sort -V > {output.cv}"
+
+# ---------- 系统树：抽稀 SNP ----------
+rule thin_snps:
+    input:
+        vcf=VCF,
+    output:
+        vcf=p(D["structure"], "tree", "aln_snps.vcf"),
+    params:
+        window=config["tree"]["window"],
+        script=os.path.join(WORKFLOW_DIR, "thin_snps.py"),
+    log: p(D["log"], "tree", "thin_snps.log")
+    shell:
+        "python3 {params.script} {input.vcf} {output.vcf} {params.window} 2> {log}"
+
+# ---------- 系统树：VCF -> PHYLIP ----------
+rule vcf2phylip:
+    input:
+        vcf=p(D["structure"], "tree", "aln_snps.vcf"),
+        script=VCF2PHYLIP,
+    output:
+        phy=p(D["structure"], "tree", "aln.min4.phy"),
+    params:
+        prefix="aln",
+        work=p(D["structure"], "tree"),
+    log: p(D["log"], "tree", "vcf2phylip.log")
+    shell:
+        "python3 {input.script} -i {input.vcf} -f --output-prefix {params.prefix} "
+        "--output-folder {params.work} 2> {log}"
+
+# ---------- 系统树：IQ-TREE ----------
+rule iqtree:
+    input:
+        phy=p(D["structure"], "tree", "aln.min4.phy"),
+    output:
+        treefile=p(D["structure"], "tree", "tree.treefile"),
+    threads: config["tree"]["threads"]
+    params:
+        prefix=p(D["structure"], "tree", "tree"),
+        boot=config["tree"]["bootstrap"],
+    log: p(D["log"], "tree", "iqtree.log")
+    shell:
+        "iqtree2 -s {input.phy} -st DNA -m MFP -B {params.boot} "
+        "--prefix {params.prefix} -nt {threads} 2> {log}"
+
+# =============================================================================
+# 02diversity
+# =============================================================================
+
+# ---------- π：全体 ----------
+rule pi_all:
+    input:
+        vcf=VCF,
+    output:
+        pi=p(D["diversity"], "all.windowed.pi"),
+    threads: config["diversity"]["threads"]
+    params:
+        out=p(D["diversity"], "all"),
+        win=config["diversity"]["window"],
+    log: p(D["log"], "diversity", "pi_all.log")
+    shell:
+        "vcftools --gzvcf {input.vcf} --window-pi {params.win} "
+        "--window-pi-step {params.win} --out {params.out} 2> {log}"
+
+# ---------- π：分群 ----------
+rule pi_pop:
+    input:
+        vcf=VCF,
+        keep=lambda wc: p(config["pop_sample_dir"], wc.grp + ".txt"),
+    output:
+        pi=p(D["diversity"], "{grp}", "{grp}.windowed.pi"),
+    threads: config["diversity"]["threads"]
+    params:
+        out=lambda wc: p(D["diversity"], wc.grp, wc.grp),
+        win=config["diversity"]["window"],
+    log: p(D["log"], "diversity", "pi_{grp}.log")
+    shell:
+        "vcftools --gzvcf {input.vcf} --keep {input.keep} "
+        "--window-pi {params.win} --window-pi-step {params.win} "
+        "--out {params.out} 2> {log}"
+
+# ---------- Tajima's D：全体 ----------
+rule tajima_all:
+    input:
+        vcf=VCF,
+    output:
+        d=p(D["diversity"], "all.Tajima.D"),
+    threads: config["diversity"]["threads"]
+    params:
+        out=p(D["diversity"], "all"),
+        win=config["diversity"]["window"],
+    log: p(D["log"], "diversity", "tajima_all.log")
+    shell:
+        "vcftools --gzvcf {input.vcf} --TajimaD {params.win} --out {params.out} 2> {log}"
+
+# ---------- Tajima's D：分群 ----------
+rule tajima_pop:
+    input:
+        vcf=VCF,
+        keep=lambda wc: p(config["pop_sample_dir"], wc.grp + ".txt"),
+    output:
+        d=p(D["diversity"], "{grp}", "{grp}.Tajima.D"),
+    threads: config["diversity"]["threads"]
+    params:
+        out=lambda wc: p(D["diversity"], wc.grp, wc.grp),
+        win=config["diversity"]["window"],
+    log: p(D["log"], "diversity", "tajima_{grp}.log")
+    shell:
+        "vcftools --gzvcf {input.vcf} --keep {input.keep} "
+        "--TajimaD {params.win} --out {params.out} 2> {log}"
+
+# =============================================================================
+# 03selection：两两 Fst
+# =============================================================================
+
+rule fst_pair:
+    input:
+        vcf=VCF,
+        keep_a=lambda wc: p(config["pop_sample_dir"], wc.a + ".txt"),
+        keep_b=lambda wc: p(config["pop_sample_dir"], wc.b + ".txt"),
+    output:
+        fst=p(D["selection"], "fst_{a}_{b}.windowed.weir.fst"),
+    threads: config["fst"]["threads"]
+    params:
+        out=lambda wc: p(D["selection"], f"fst_{wc.a}_{wc.b}"),
+        ws=config["fst"]["window_size"],
+        st=config["fst"]["window_step"],
+    log: p(D["log"], "selection", "fst_{a}_{b}.log")
+    shell:
+        "vcftools --gzvcf {input.vcf} --weir-fst-pop {input.keep_a} "
+        "--weir-fst-pop {input.keep_b} --fst-window-size {params.ws} "
+        "--fst-window-step {params.st} --out {params.out} 2> {log}"
+
+rule fst_summary:
+    input:
+        fsts=expand(p(D["selection"], "fst_{a}_{b}.windowed.weir.fst"),
+                    zip, a=[x for x, _ in PAIRS], b=[y for _, y in PAIRS]),
+    output:
+        summary=p(D["selection"], "fst_summary.tsv"),
+    params:
+        work=p(D["selection"]),
+        script=os.path.join(WORKFLOW_DIR, "fst_summary.py"),
+    log: p(D["log"], "selection", "fst_summary.log")
+    shell:
+        "python3 {params.script} {params.work} {output.summary} 2> {log}"

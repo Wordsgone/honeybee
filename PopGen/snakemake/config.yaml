@@ -1,0 +1,62 @@
+# PopGen 群体遗传学分析配置
+# 所有路径均相对项目根 PopGen/（除 input_vcf 为绝对路径）
+
+# 上游 SNP calling 输出的 VCF
+input_vcf: /home/July/honeybee/SNP_Calling/03variant/02filter/all.renamed.snp.filtered.norm.vcf.gz
+
+# 分组表（相对项目根）
+popmap: config/popmap.tsv
+# 各群体样本列表目录（相对项目根）
+pop_sample_dir: config/pop_sample
+
+# 结果目录
+dirs:
+  structure: 01structure
+  diversity: 02diversity
+  selection: 03selection/fst
+  log: logs/snakemake
+
+# 群体列表（5 个亚种）
+pops: [car, cau, lig, scu, sin]
+
+# PCA
+pca:
+  n_components: 10
+  threads: 4
+
+# ADMIXTURE：两套 QC 参数
+# basic = 初版（mind 0.1, maf 0.05, 做 HWE），K=2..7
+# improved = 改进版（mind 0.2, maf 0.02, 不做 HWE），K=2..7
+admixture:
+  exe: /home/July/packages/admixture_linux-1.4.0/admixture
+  k: [2, 3, 4, 5, 6, 7]
+  bootstrap: 10
+  threads: 6
+  basic:
+    mind: 0.1
+    maf: 0.05
+    hwe: 1e-6
+  improved:
+    mind: 0.2
+    maf: 0.02
+    hwe: null
+
+# 系统树
+tree:
+  window: 1000          # 抽稀窗口 bp（原 tree.sh 默认）
+  threads: 4
+  bootstrap: 1000
+
+# 多样性（π 与 Tajima's D）
+diversity:
+  window: 5000
+  threads: 4
+
+# Fst 两两比较
+fst:
+  window_size: 100000
+  window_step: 50000
+  threads: 4
+
+# 本地工具路径前缀（conda tools 环境 + 独立 ADMIXTURE）
+env_path: /home/July/miniconda3/envs/tools/bin
