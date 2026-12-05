@@ -33,6 +33,7 @@ honeybee/
 ├── PopGen/                # 群体遗传学分析
 │   ├── config/            #   样本分组表
 │   ├── scripts/           #   按方向分类：01structure / 02diversity / 03selection
+│   ├── snakemake/         #   等价的 Snakemake 工作流（17 规则，两版 ADMIXTURE）
 │   ├── 01structure/       #   PCA、ADMIXTURE、系统发育树
 │   ├── 02diversity/       #   核苷酸多样性 π、Tajima's D
 │   ├── 03selection/       #   群体分化 Fst
@@ -65,9 +66,9 @@ honeybee/
 cd SNP_Calling/snakemake
 snakemake -s Snakefile --cores 8 -n
 
-# 2. 群体遗传分析
-cd ../../PopGen/scripts
-bash structure.sh        # PCA / ADMIXTURE / 系统树
+# 2. 群体遗传分析（干跑预览，正式运行去掉 -n）
+cd ../../PopGen/snakemake
+snakemake -s Snakefile --cores 8 -n
 
 # 3. R 可视化（在 Windows 本地）
 Rscript D:/Data/rdata/honeybee/admixture_plot.R
